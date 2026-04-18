@@ -1,0 +1,73 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user profile in the application.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "The user's authentication UID." },
+        "email": { "type": "string", "format": "email", "description": "The user's email." },
+        "name": { "type": "string", "description": "The user's display name." },
+        "createdAt": { "type": "string", "format": "timestamp", "description": "Account creation time." }
+      },
+      "required": ["userId", "email", "createdAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Generated images, videos, or music.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "type": { "type": "string", "enum": ["image", "video", "music"] },
+        "dataUrl": { "type": "string" },
+        "prompt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "timestamp" }
+      },
+      "required": ["authorUid", "type", "dataUrl", "prompt", "createdAt"]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "A multi-turn chat session.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "title": { "type": "string" },
+        "systemInstruction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "timestamp" },
+        "updatedAt": { "type": "string", "format": "timestamp" }
+      },
+      "required": ["authorUid", "title", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A message within a chat session.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "timestamp" }
+      },
+      "required": ["authorUid", "sessionId", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "User profiles."
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "Asset" },
+      "description": "Stored assets."
+    },
+    "/chatSessions/{sessionId}": {
+      "schema": { "$ref": "ChatSession" },
+      "description": "Stored chat sessions."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": { "$ref": "ChatMessage" },
+      "description": "Individual messages in a chat session."
+    }
+  }
+}

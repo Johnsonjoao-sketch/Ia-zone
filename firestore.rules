@@ -1,0 +1,192 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId}
+// Fields:
+//   - userId: string (required) - immutable
+//   - email: string (required)
+//   - name: string (optional)
+//   - createdAt: timestamp (required) - immutable
+//
+// Collection: assets
+// Document ID: {assetId}
+// Fields:
+//   - authorUid: string (required) - immutable
+//   - type: string (required) - 'image', 'video', 'music'
+//   - dataUrl: string (required)
+//   - prompt: string (required)
+//   - createdAt: timestamp (required) - immutable
+//
+// Collection: chatSessions
+// Document ID: {sessionId}
+// Fields:
+//   - authorUid: string (required) - immutable
+//   - title: string (required)
+//   - systemInstruction: string (optional)
+//   - createdAt: timestamp (required) - immutable
+//   - updatedAt: timestamp (required)
+//
+// Collection: chatMessages
+// Document ID: {messageId}
+// Fields:
+//   - authorUid: string (required) - immutable
+//   - sessionId: string (required) - immutable
+//   - role: string (required) - 'user' or 'model'
+//   - text: string (required)
+//   - createdAt: timestamp (required) - immutable
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+  
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+       return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+       return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isDocOwner() {
+       return isAuthenticated() && request.auth.uid == resource.data.authorUid;
+    }
+
+    function isDocOwnerUserId() {
+       return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function uidUnchanged(field) {
+       return !(field in request.resource.data) || request.resource.data[field] == request.auth.uid;
+    }
+
+    function fieldUnchanged(field) {
+       return !(field in request.resource.data) || request.resource.data[field] == resource.data[field];
+    }
+    
+    function hasRequiredFields(fields) {
+       return request.resource.data.keys().hasAll(fields);
+    }
+    
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+       return request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() >= minLen &&
+              request.resource.data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['userId', 'email', 'name', 'createdAt']) &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.email is string && data.email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$") &&
+             isValidOptionalString('name', 0, 100) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidAsset(data) {
+      return hasOnlyAllowedFields(['authorUid', 'type', 'dataUrl', 'prompt', 'createdAt']) &&
+             data.authorUid is string &&
+             data.type in ['image', 'video', 'music'] &&
+             data.dataUrl is string && data.dataUrl.size() > 0 && data.dataUrl.size() < 1048000 && // < 1MB limit for safety
+             data.prompt is string && data.prompt.size() >= 0 && data.prompt.size() <= 10000 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidChatSession(data) {
+      return hasOnlyAllowedFields(['authorUid', 'title', 'systemInstruction', 'createdAt', 'updatedAt']) &&
+             data.authorUid is string &&
+             data.title is string && data.title.size() >= 0 && data.title.size() <= 200 &&
+             isValidOptionalString('systemInstruction', 0, 10000) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return hasOnlyAllowedFields(['authorUid', 'sessionId', 'role', 'text', 'createdAt']) &&
+             data.authorUid is string &&
+             data.sessionId is string && data.sessionId.size() > 0 &&
+             data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() >= 0 && data.text.size() <= 100000 &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isAuthenticated() && 
+                    isOwner(userId) && 
+                    isValidUser(request.resource.data) && 
+                    uidUnchanged('userId');
+      allow update: if isAuthenticated() && 
+                    isOwner(userId) && 
+                    isValidUser(request.resource.data) && 
+                    fieldUnchanged('userId') &&
+                    fieldUnchanged('createdAt') &&
+                    isDocOwnerUserId();
+      allow delete: if false; // Users shouldn't be deleted purely from firestore
+    }
+
+    match /assets/{assetId} {
+      allow read: if isOwner(resource.data.authorUid);
+      allow create: if isAuthenticated() && 
+                    isValidAsset(request.resource.data) && 
+                    uidUnchanged('authorUid');
+      allow update: if isAuthenticated() && 
+                    isDocOwner() &&
+                    isValidAsset(request.resource.data) && 
+                    fieldUnchanged('authorUid') &&
+                    fieldUnchanged('createdAt');
+      allow delete: if isDocOwner();
+    }
+
+    match /chatSessions/{sessionId} {
+      allow read: if isOwner(resource.data.authorUid);
+      allow create: if isAuthenticated() && 
+                    isValidChatSession(request.resource.data) && 
+                    uidUnchanged('authorUid');
+      allow update: if isAuthenticated() && 
+                    isDocOwner() &&
+                    isValidChatSession(request.resource.data) && 
+                    fieldUnchanged('authorUid') &&
+                    fieldUnchanged('createdAt');
+      allow delete: if isDocOwner();
+    }
+
+    match /chatMessages/{messageId} {
+      allow read: if isOwner(resource.data.authorUid);
+      allow create: if isAuthenticated() && 
+                    isValidChatMessage(request.resource.data) && 
+                    uidUnchanged('authorUid');
+      allow update: if isAuthenticated() && 
+                    isDocOwner() &&
+                    isValidChatMessage(request.resource.data) && 
+                    fieldUnchanged('authorUid') &&
+                    fieldUnchanged('sessionId') &&
+                    fieldUnchanged('createdAt');
+      allow delete: if isDocOwner();
+    }
+  }
+}

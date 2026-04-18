@@ -1,0 +1,10 @@
+{
+  "name": "IA Universal",
+  "description": "Um hub de inteligência artificial com suporte a chat multicamadas, geração de imagens, criação de música, vídeo e dados em tempo real conectando Firebase, Firestore e Google Maps.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": []
+}
